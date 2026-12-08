@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Third-party upstream clone (installed via scripts/setup_env.sh)
+third_party/
+
+# Experiment outputs
+logs/
+results/
+*.pt
+*.mp4
