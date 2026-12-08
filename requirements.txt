@@ -1,0 +1,11 @@
+gym==0.21.0
+torch>=1.12.0
+mujoco>=2.3.0
+numpy>=1.21.0
+scipy>=1.7.0
+pandas>=1.4.0
+matplotlib>=3.5.0
+seaborn>=0.12.0
+joblib>=1.1.0
+mpi4py>=3.1.0
+mediapy>=1.1.0
