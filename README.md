@@ -79,12 +79,14 @@ where $m_t \in \{0, 1\}$ masks out episode boundaries (so consecutive transition
 ```text
 .
 ├── README.md                                        # Paper & experiment overview and usage guide
+├── run_fig12_experiment.py                          # Single end-to-end script (env check -> train -> analyze -> plot)
+├── requirements.txt                                 # Exact pinned Python package versions
+├── environment.yml                                  # Exact Conda spec (Python 3.8.18 + OpenMPI 4.1.6 + pip pins)
 ├── docs/
 │   └── PAPER_AND_EXPERIMENT_NOTES.md                # Detailed technical & mathematical notes
-├── requirements.txt                                 # Python dependencies
 ├── scripts/
 │   ├── setup_env.sh                                 # Environment + GUARD safe_rl_envs setup script
-│   └── run_fig12_ablation.sh                        # Full ablation launcher + analysis wrapper
+│   └── run_fig12_ablation.sh                        # Shell wrapper invoking run_fig12_experiment.py
 ├── safe_rl_lib/
 │   ├── ascpo/
 │   │   ├── ascpo.py                                 # Instrumented ASCPO with explicit MD flags & bugfixes
@@ -93,7 +95,7 @@ where $m_t \in \{0, 1\}$ masks out episode boundaries (so consecutive transition
 └── experiments/
     └── fig12_monotonic_descent/
         ├── config.py                                # Four Figure 12 tasks, variants, seeds, hyperparameters
-        ├── run_experiment.py                        # Configurable experiment runner (--dry-run, parallel, manifest)
+        ├── run_experiment.py                        # Training stage helpers (command builder & subprocess runner)
         └── analyze_and_plot.py                      # Claim verification metrics, Welch t-tests, & Figure 12 plots
 ```
 
@@ -106,7 +108,34 @@ where $m_t \in \{0, 1\}$ masks out episode boundaries (so consecutive transition
 
 ---
 
-## 4. Setup & Usage (Not Yet Executed)
+## 4. Exact Software Environment
+
+All dependency versions are pinned in [`requirements.txt`](requirements.txt) and [`environment.yml`](environment.yml):
+
+| Component | Exact Version |
+| --- | --- |
+| Python | `3.8.18` |
+| pip | `23.3.1` |
+| OpenMPI | `4.1.6` |
+| `torch` | `2.0.1` |
+| `gym` | `0.21.0` |
+| `mujoco` | `2.3.7` |
+| `mpi4py` | `3.1.5` |
+| `numpy` | `1.24.4` |
+| `scipy` | `1.10.1` |
+| `pandas` | `2.0.3` |
+| `matplotlib` | `3.7.5` |
+| `seaborn` | `0.13.2` |
+| `joblib` | `1.3.2` |
+| `xmltodict` | `0.13.0` |
+| `mediapy` | `1.1.9` |
+| `setuptools` / `wheel` | `65.5.0` / `0.38.4` |
+
+> Note: Upstream `safe_rl_envs/setup.py` still lists legacy `mujoco_py==2.1.2.14` in `install_requires`, even though its runtime (`engine.py`, `world.py`) imports DeepMind `mujoco` and `mujoco.viewer`. Therefore `scripts/setup_env.sh` installs `safe_rl_envs` with `pip install --no-deps -e` against the pinned `mujoco==2.3.7` environment.
+
+---
+
+## 5. Setup & Usage (Not Yet Executed)
 
 > **Note**: Per instructions, **no training or setup commands have been run**. All scripts below are ready to run on your compute environment.
 
@@ -118,7 +147,7 @@ The four representative Figure 12 test suites are configured in [`experiments/fi
 - `Goal_Ant_8Hazards_noconti` (`Ant-8-Hazards`)
 - `Goal_Walker_8Hazards_noconti` (`Walker-8-Hazards`)
 
-If you want to match a different subset of GUARD tasks from your local PDF copy (e.g., `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, `Goal_Drone_8Hazards_noconti`), edit `FIG12_TASKS` in `config.py` or pass `--tasks ...` to `run_experiment.py`.
+If you want to match a different subset of GUARD tasks from your local PDF copy (e.g., `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, `Goal_Drone_8Hazards_noconti`), edit `FIG12_TASKS` in `config.py` or pass `--tasks ...` to `run_fig12_experiment.py`.
 
 ### Step 2: Set Up the Environment
 
@@ -126,28 +155,20 @@ If you want to match a different subset of GUARD tasks from your local PDF copy 
 bash scripts/setup_env.sh
 ```
 
-### Step 3: Preview Scheduled Runs (Dry Run)
+### Step 3: Run the Entire Experiment from Start to Finish (Single Script)
 
 ```bash
-python experiments/fig12_monotonic_descent/run_experiment.py --dry-run
+# Preview all scheduled training & analysis steps without executing
+python run_fig12_experiment.py --dry-run
+
+# Run the complete pipeline: env snapshot -> 4 tasks x 2 variants x 5 seeds -> plots & report
+python run_fig12_experiment.py
 ```
 
-### Step 4: Execute the Figure 12 Ablation & Generate Report/Plots
-
-```bash
-# Run all 4 tasks x 2 variants x 5 seeds and produce Figure 12 plots + claim report
-bash scripts/run_fig12_ablation.sh
-```
-
-Or run analysis independently once logs exist:
-
-```bash
-python experiments/fig12_monotonic_descent/analyze_and_plot.py \
-    --log-dir logs/fig12_monotonic_descent \
-    --out-dir results/fig12_monotonic_descent
-```
+Optional flags: `--max-parallel 4`, `--skip-existing`, `--skip-training`, `--skip-analysis`, `--seeds 0 1 2 3 4`, `--epochs 200`, `--steps 30000`, `--log-dir ...`, `--out-dir ...`.
 
 Outputs saved to `results/fig12_monotonic_descent/`:
+- `environment_versions.json`: exact snapshot of Python and package versions recorded at runtime.
 - `fig12_reproduction.png` / `.pdf`: 3×4 grid (`EpRet`, `EpCost`, `CostRate` across the 4 tasks, mean ± 1 std).
 - `fig12_diagnostics.png`: 2×4 grid (`EpMaxCost` and `MonotonicViolation` across the 4 tasks).
 - `claim_verification_summary.csv` & `claim_verification_report.md`: per-task convergence epochs to near-zero cost, final `CostRate` reduction, Welch's t-test p-values, and return comparison.
