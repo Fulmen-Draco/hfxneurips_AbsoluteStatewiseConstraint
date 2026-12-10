@@ -14,43 +14,46 @@ A self-contained reproduction codebase and documentation for **Figure 12 (Resear
 
 ## Contents
 
-1. [Quick Start: Clone & Install with `pip`](#1-quick-start-clone--install-with-pip)
-2. [About the Paper (Abstract, Overview & Significance)](#2-about-the-paper-abstract-overview--significance)
+1. [Quick Start: Clone, Install (`pip`) & Run](#1-quick-start-clone-install-pip--run)
+2. [About the Paper (Abstract, Explanation & Significance)](#2-about-the-paper-abstract-explanation--significance)
 3. [The Figure 12 Experiment (Monotonic-Descent Ablation)](#3-the-figure-12-experiment-monotonic-descent-ablation)
 4. [Exact Software Versions](#4-exact-software-versions)
 5. [Repository Structure & Key Improvements](#5-repository-structure--key-improvements)
 
 ---
 
-## 1. Quick Start: Clone & Install with `pip`
+## 1. Quick Start: Clone, Install (`pip`) & Run
 
 > [!NOTE]
-> No training or environment installation has been executed automatically in this repository. Follow the steps below on your local or cluster machine to reproduce the experiment from start to finish.
+> Per instructions, **no training or installation commands have been executed** in this repo. Follow the four steps below on your local machine or compute cluster to run the full Figure 12 ablation from start to finish.
 
-### Step 1 — Clone the Repository Locally
+### Prerequisites
+- **Python `3.8.18`** (check with `python3.8 --version`)
+- **System MPI library** (e.g., OpenMPI `4.1.6` for `mpi4py`: `sudo apt-get install -y openmpi-bin libopenmpi-dev` on Ubuntu/Debian, or `brew install open-mpi` on macOS)
+- **Git**
+
+### Step 1 — Clone This Repository Locally
 
 ```bash
 git clone https://github.com/Fulmen-Draco/hfxneurips_AbsoluteStatewiseConstraint.git
 cd hfxneurips_AbsoluteStatewiseConstraint
 ```
 
-### Step 2 — Create a Python 3.8.18 Virtual Environment & Install Dependencies with `pip`
-
-Make sure `python3.8` (specifically `3.8.18`) and a system MPI library (e.g. `openmpi` for `mpi4py`) are installed, then run:
+### Step 2 — Create a Virtual Environment & Install Pinned Packages with `pip`
 
 ```bash
-# Create and activate a virtual environment
+# Create and activate a Python 3.8 virtual environment
 python3.8 -m venv .venv
 source .venv/bin/activate
 
-# Upgrade pip and install build tools required by gym==0.21.0
+# Install exact build tools required by gym==0.21.0
 pip install pip==23.3.1 setuptools==65.5.0 wheel==0.38.4
 
 # Install all exact pinned dependencies
 pip install -r requirements.txt
 ```
 
-### Step 3 — Clone & Install the GUARD Environments (`safe_rl_envs`)
+### Step 3 — Clone & Install the GUARD MuJoCo Environments (`safe_rl_envs`)
 
 ```bash
 mkdir -p third_party
@@ -62,35 +65,35 @@ git clone --depth=1 \
 pip install --no-deps -e third_party/ascpo_upstream/safe_rl_envs
 ```
 
-*(Optional shortcut: `bash scripts/setup_env.sh` automates Steps 2–3.)*
+*(Shortcut: `bash scripts/setup_env.sh` automates Steps 2–3.)*
 
-### Step 4 — Run the Entire Experiment from Start to Finish (Single Script)
+### Step 4 — Run the Entire Experiment from Start to Finish (One Script)
 
-A single entry-point script, [`run_fig12_experiment.py`](run_fig12_experiment.py), runs the full pipeline: environment version snapshot → training all 4 tasks × 2 variants × 5 seeds → claim-verification analysis & Figure 12 plots.
+The single entry-point script [`run_fig12_experiment.py`](run_fig12_experiment.py) runs the full workflow end-to-end: **environment version snapshot → training (4 tasks × 2 variants × 5 seeds) → claim-verification report & Figure 12 plots**.
 
 ```bash
-# Preview all scheduled runs without executing
+# 1. Dry-run first to inspect all scheduled commands without executing
 python run_fig12_experiment.py --dry-run
 
-# Run the complete Figure 12 ablation from start to finish
+# 2. Run the complete Figure 12 ablation from start to finish
 python run_fig12_experiment.py
 ```
 
-Useful optional flags:
-- `--max-parallel 4` — run up to 4 training jobs concurrently
-- `--skip-existing` — resume an interrupted sweep by skipping finished seeds
-- `--tasks ...` / `--seeds 0 1 2 3 4` — filter specific tasks or seeds
-- `--skip-training` — re-run only analysis & plotting on existing logs
+**Useful optional flags:**
+- `--max-parallel 4` — run up to 4 training jobs in parallel
+- `--skip-existing` — resume an interrupted sweep without re-running completed seeds
+- `--tasks Goal_Point_8Hazards_noconti --seeds 0 1 2` — run a subset of tasks or seeds
+- `--skip-training` — regenerate plots and tables from existing logs
 
-**Generated outputs** (saved under `results/fig12_monotonic_descent/`):
+**Outputs** (saved under `results/fig12_monotonic_descent/`):
 - `environment_versions.json` — exact runtime snapshot of Python and package versions
 - `fig12_reproduction.png` / `.pdf` — 3×4 learning-curve grid (`EpRet`, `EpCost`, `CostRate`, mean ± 1 std)
-- `fig12_diagnostics.png` — 2×4 diagnostic grid (`EpMaxCost` and `MonotonicViolation`)
-- `claim_verification_summary.csv` & `claim_verification_report.md` — convergence epochs to near-zero cost, `CostRate` reduction %, and Welch's t-test p-values
+- `fig12_diagnostics.png` — 2×4 diagnostic grid (`EpMaxCost`, `MonotonicViolation`)
+- `claim_verification_summary.csv` & `claim_verification_report.md` — near-zero cost convergence epochs, `CostRate` reduction %, and Welch's t-test p-values
 
 ---
 
-## 2. About the Paper (Abstract, Overview & Significance)
+## 2. About the Paper (Abstract, Explanation & Significance)
 
 ### Abstract Excerpt (`arXiv:2410.01212v1`)
 
@@ -98,89 +101,89 @@ Useful optional flags:
 
 ### Paper Explanation
 
-Standard Constrained MDPs (such as CPO or TRPO-Lagrangian) constrain *cumulative expected cost*, which can still permit severe single-step safety failures. **State-wise Constrained MDPs (SCMDPs)** instead require the instantaneous cost at *every* timestep $t$ to remain below a safety threshold $w$.
+Standard Constrained MDPs (e.g., CPO, TRPO-Lagrangian) constrain *cumulative expected cost*, which still allows severe single-step safety failures. **State-wise Constrained MDPs (SCMDPs)** instead require the instantaneous cost at *every* timestep $`t`$ to stay below a threshold $`w`$.
 
-To solve SCMDPs in a model-free setting, prior work (**SCPO**) introduced the **Maximum Markov Decision Process (MMDP)**:
+To make state-wise constraints tractable for model-free RL, prior work (**SCPO**) introduced the **Maximum Markov Decision Process (MMDP)**:
 
-1. **Augmented state**: Track the running maximum cost along the episode, $\hat{s}_t = (s_t, M_t)$, where:
+- **Augmented state**: Track the running maximum cost along the episode, $`\hat{s}_t = (s_t, M_t)`$:
 
-$$
+```math
 M_t = \max_{0 \le j \le t} C(s_j, a_j, s_{j+1})
-$$
+```
 
-2. **Non-negative cost increments**: Define the per-step MMDP cost as:
+- **Non-negative cost increments**: Define the per-step MMDP cost with no discounting ($`\gamma_c = 1`$):
 
-$$
+```math
 D_t = \max(C_t - M_{t-1},\, 0)
-$$
+```
 
-   with no discounting ($\gamma_c = 1$). Summing $D_t$ over an episode recovers the episode's maximum instantaneous cost, $\sum_t D_t = \max_t C_t$.
+  Summing $`D_t`$ over an episode recovers the episode's maximum instantaneous cost: $`\sum_t D_t = \max_t C_t`$.
 
-**The gap in SCPO**: SCPO only bounds the *expected* maximum cost, $\mathbb{E}[\max_t C_t] \le w$. Due to stochastic dynamics, random initial states, and stochastic policies, heavy upper tails can still cause frequent safety violations.
+**Why SCPO is not enough:** SCPO only bounds the *expected* maximum cost, $`\mathbb{E}[\max_t C_t] \le w`$. Because of stochastic transitions, random initial states, and stochastic policies, heavy upper tails can still cause frequent safety violations.
 
-**How ASCPO closes the gap**: ASCPO bounds an upper-tail quantity combining both the mean and variance of the maximum state-wise cost using a distribution-free concentration inequality (requiring finite variance, without assuming Gaussian or unimodal cost distributions):
+**How ASCPO solves this:** ASCPO bounds an upper-tail quantity combining both the **mean** and **variance** of the maximum state-wise cost using a distribution-free concentration inequality (requiring finite variance, without assuming Gaussian or unimodal cost distributions):
 
-- Total variance of the maximum-cost return decomposes into **Mean-of-Variance** ($\mathrm{MV}$) and **Variance-of-Mean** ($\mathrm{VM}$).
-- ASCPO optimizes a trust-region (CPO-style) quadratic program using the surrogate cost `surr_cost + k * (mean_var_surr + var_mean_surr)`, controlled by confidence weight $k$ and envelope parameters $\omega_1 = \lVert \mu^\top \rVert_\infty$ and $\omega_2 = K_{\max}$.
+- Total variance decomposes into **Mean-of-Variance** ($`\mathrm{MV}`$) and **Variance-of-Mean** ($`\mathrm{VM}`$).
+- ASCPO solves a trust-region (CPO-style) quadratic program with the surrogate constraint `surr_cost + k * (mean_var_surr + var_mean_surr)`, controlled by confidence multiplier $`k`$ and envelope parameters $`\omega_1 = \|\mu^\top\|_\infty`$ and $`\omega_2 = K_{\max}`$.
 
-### Why the Paper Matters
+### Significance of the Paper
 
-- **Bridges theory and practice**: Avoids both the impracticality of model-based hard safety filters (which require known dynamics or backup policies) and the blind spot of expectation-only safe RL (which allows rare catastrophic violations).
-- **Distribution-free guarantees**: Provides a formal high-probability state-wise safety certificate for exact updates without restricting the shape of the cost distribution.
-- **Scales to high-dimensional robotics**: Demonstrates end-to-end neural policy learning across continuous control locomotion and navigation tasks in the GUARD benchmark.
+- **Bridges theory and practice**: Avoids both the strong model/dynamics assumptions required by hard safety filters and the safety blind spot of expectation-only safe RL.
+- **Distribution-free guarantees**: Provides a formal high-probability state-wise safety certificate for exact updates without assuming specific cost distributions.
+- **Scales to high-dimensional robotics**: Demonstrates end-to-end neural policy learning across continuous control locomotion and navigation suites in the GUARD benchmark.
 
 ---
 
 ## 3. The Figure 12 Experiment (Monotonic-Descent Ablation)
 
-### What Figure 12 Tests (Paper Question Q3)
+### What Figure 12 Tests (Research Question Q3)
 
 Paper Research Question **Q3** asks: *"How does the monotonic-descent trick of ASCPO in Eq. (34) impact its performance?"*
 
 Figure 12 compares two variants of ASCPO across **four representative GUARD tasks** (configured in [`experiments/fig12_monotonic_descent/config.py`](experiments/fig12_monotonic_descent/config.py)):
 
-| Variant | Flag | Cost-Critic Loss |
+| Variant | CLI Flag | Cost-Critic Loss |
 | --- | --- | --- |
-| **ASCPO (w/o Monotonic-Descent)** | `--no_monotonic_descent` ($\eta = 0$) | Standard MSE regression on max-cost return targets |
-| **ASCPO (w/ Monotonic-Descent)** | `--monotonic_descent` ($\eta = 1.0$) | MSE + Eq. (34) monotonic-descent regularization penalty |
+| **ASCPO (w/o Monotonic-Descent)** | `--no_monotonic_descent` ($`\eta = 0`$) | Standard MSE regression on max-cost return targets |
+| **ASCPO (w/ Monotonic-Descent)** | `--monotonic_descent` ($`\eta = 1.0`$) | MSE + Eq. (34) monotonic-descent regularization penalty |
 
-**Default Figure 12 Tasks** (`_noconti` denotes finite-horizon episodic mode):
+**Default Figure 12 Tasks** (`_noconti` enables finite-horizon episodic mode):
 - `Goal_Point_8Hazards_noconti` (`Point-8-Hazards`)
 - `Goal_Point_8Ghosts_noconti` (`Point-8-Ghosts`)
 - `Goal_Ant_8Hazards_noconti` (`Ant-8-Hazards`)
 - `Goal_Walker_8Hazards_noconti` (`Walker-8-Hazards`)
 
-*(If you wish to substitute another GUARD task from the paper—such as `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, or `Goal_Drone_8Hazards_noconti`—edit `FIG12_TASKS` in [`config.py`](experiments/fig12_monotonic_descent/config.py) or pass `--tasks` to `run_fig12_experiment.py`.)*
+*(To substitute another GUARD task from the paper—such as `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, or `Goal_Drone_8Hazards_noconti`—edit `FIG12_TASKS` in [`config.py`](experiments/fig12_monotonic_descent/config.py) or pass `--tasks` to `run_fig12_experiment.py`.)*
 
 ### Mathematical Intuition Behind Eq. (34)
 
-Because every MMDP cost increment is non-negative ($D_t \ge 0$) and undiscounted ($\gamma_c = 1$), the true future max-cost value function satisfies:
+Because every MMDP cost increment is non-negative ($`D_t \ge 0`$) and undiscounted ($`\gamma_c = 1`$), the true future max-cost value function satisfies:
 
-$$
+```math
 V_c^{\pi}(\hat{s}_t) = \mathbb{E}\left[ D_t + V_c^{\pi}(\hat{s}_{t+1}) \mid \hat{s}_t \right] \ge \mathbb{E}\left[ V_c^{\pi}(\hat{s}_{t+1}) \mid \hat{s}_t \right]
-$$
+```
 
-In plain English: **as an episode progresses and the running maximum cost $M_t$ ratchets upward, the remaining future increase in max cost can only decrease or stay flat in expectation.**
+In plain English: **as an episode progresses and the running maximum cost $`M_t`$ ratchets upward, the remaining future increase in max cost can only decrease or stay flat in expectation.**
 
-When a neural critic $V_{c,\phi}$ is trained with plain MSE on sparse, zero-heavy MMDP targets, it often violates this monotonicity, introducing spurious positive jumps $V_{c,\phi}(\hat{s}_{t+1}) > V_{c,\phi}(\hat{s}_t)$ that corrupt cost advantages and inflate ASCPO's variance surrogate.
+When a neural critic $`V_{c,\phi}`$ is trained with plain MSE on sparse, zero-heavy MMDP targets, it frequently violates this monotonicity, producing spurious positive jumps $`V_{c,\phi}(\hat{s}_{t+1}) > V_{c,\phi}(\hat{s}_t)`$ that corrupt cost advantages and inflate ASCPO's variance surrogate.
 
 The **monotonic-descent cost-value loss (Eq. 34)** directly penalizes positive step-to-step increases within each episode:
 
-$$
+```math
 \mathcal{L}_{V_c}(\phi) = \frac{1}{N} \sum_{t=0}^{N-1} \left( V_{c,\phi}(\hat{s}_t) - \hat{D}_t \right)^2 + \eta \, \frac{1}{N-1} \sum_{t=0}^{N-2} m_t \left( \max\left(0,\, V_{c,\phi}(\hat{s}_{t+1}) - V_{c,\phi}(\hat{s}_t)\right) \right)^2
-$$
+```
 
 where:
-- $\hat{D}_t$ is the empirical future max-cost return-to-go at step $t$,
-- $m_t \in \{0, 1\}$ masks out episode boundaries so transitions across different episodes are not penalized, and
-- $\eta = 1.0$ weights the monotonicity penalty.
+- $`\hat{D}_t`$ is the empirical future max-cost return-to-go at step $`t`$,
+- $`m_t \in \{0, 1\}`$ masks out episode boundaries so transitions across different episodes are not penalized, and
+- $`\eta = 1.0`$ weights the monotonicity penalty.
 
-### Why This Experiment Is Significant
+### Significance of the Figure 12 Experiment
 
-- **Targets the main practical bottleneck**: ASCPO's theoretical safety certificate depends on accurate max-cost value and advantage estimates, which are difficult to fit when cost increments are sparse.
-- **Tests real training-time safety gains**: Confirming the claim shows that encoding the MMDP's monotonicity structure directly into the critic loss produces **faster convergence to near-zero episodic cost** and a **lower cumulative cost rate** (fewer total safety violations during learning) without sacrificing task return.
+- **Addresses the primary neural-approximation bottleneck**: ASCPO's practical safety depends on accurate max-cost critic estimates, which are hard to learn from sparse MMDP cost increments.
+- **Directly tests training-time safety gains**: Confirming this claim demonstrates that encoding MMDP monotonicity into the critic loss drives **faster convergence to near-zero episodic cost** and a **lower cumulative cost rate** without sacrificing task return.
 
-For full derivations and evaluation criteria, see [`docs/PAPER_AND_EXPERIMENT_NOTES.md`](docs/PAPER_AND_EXPERIMENT_NOTES.md).
+For deeper derivations and claim-verification criteria, see [`docs/PAPER_AND_EXPERIMENT_NOTES.md`](docs/PAPER_AND_EXPERIMENT_NOTES.md).
 
 ---
 
