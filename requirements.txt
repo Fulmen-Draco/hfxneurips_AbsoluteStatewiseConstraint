@@ -10,7 +10,8 @@ setuptools==65.5.0
 wheel==0.38.4
 
 # Core RL & simulation stack
-torch==2.0.1
+# PyTorch is left generic so you can install the CPU/CUDA/MPS build matching your hardware (>=1.10.0)
+torch
 gym==0.21.0
 mujoco==2.3.7
 mpi4py==3.1.5

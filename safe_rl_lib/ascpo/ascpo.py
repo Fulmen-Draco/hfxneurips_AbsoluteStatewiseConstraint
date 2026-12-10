@@ -326,7 +326,10 @@ def ascpo(
         device
     )
     if resume:
-        ac = torch.load(resume, map_location=device)
+        try:
+            ac = torch.load(resume, map_location=device, weights_only=False)
+        except TypeError:
+            ac = torch.load(resume, map_location=device)
 
     sync_params(ac)
 

@@ -196,7 +196,7 @@ All package versions are strictly pinned in [`requirements.txt`](requirements.tx
 | Runtime | Python | `3.8.18` |
 | Packaging | `pip` / `setuptools` / `wheel` | `23.3.1` / `65.5.0` / `0.38.4` |
 | System MPI | OpenMPI | `4.1.6` |
-| Core RL & Sim | `torch` | `2.0.1` |
+| Core RL & Sim | `torch` | Generic (`>=1.10.0`, CPU/CUDA build for your hardware) |
 | Core RL & Sim | `gym` | `0.21.0` |
 | Core RL & Sim | `mujoco` | `2.3.7` |
 | Core RL & Sim | `mpi4py` | `3.1.5` |

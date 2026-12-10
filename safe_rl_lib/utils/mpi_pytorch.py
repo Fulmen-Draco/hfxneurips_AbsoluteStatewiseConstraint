@@ -22,14 +22,17 @@ def mpi_avg_grads(module):
     if num_procs()==1:
         return
     for p in module.parameters():
-        p_grad_numpy = p.grad.numpy()   # numpy view of tensor data
-        avg_p_grad = mpi_avg(p.grad)
-        p_grad_numpy[:] = avg_p_grad[:]
+        if p.grad is None:
+            continue
+        p_grad_numpy = p.grad.detach().cpu().numpy()
+        avg_p_grad = mpi_avg(p_grad_numpy)
+        p.grad.copy_(torch.from_numpy(np.asarray(avg_p_grad)).to(p.device))
 
 def sync_params(module):
     """ Sync all parameters of module across all MPI processes. """
     if num_procs()==1:
         return
     for p in module.parameters():
-        p_numpy = p.data.numpy()
+        p_numpy = p.data.detach().cpu().numpy().copy()
         broadcast(p_numpy)
+        p.data.copy_(torch.from_numpy(p_numpy).to(p.device))
