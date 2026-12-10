@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Launch the full Figure 12 Monotonic-Descent ablation study and generate plots.
+# Convenience wrapper around the single end-to-end experiment script:
+#   run_fig12_experiment.py
 # NOTE: Run this script manually on your target training machine after setup_env.sh.
 set -euo pipefail
 
@@ -12,20 +13,13 @@ STEPS="${STEPS:-30000}"
 CPU="${CPU:-1}"
 MAX_PARALLEL="${MAX_PARALLEL:-1}"
 
-echo "=== Running Figure 12 Monotonic-Descent Ablation ==="
 # shellcheck disable=SC2086
-python "${REPO_ROOT}/experiments/fig12_monotonic_descent/run_experiment.py" \
+python "${REPO_ROOT}/run_fig12_experiment.py" \
     --seeds ${SEEDS} \
     --epochs "${EPOCHS}" \
     --steps "${STEPS}" \
     --cpu "${CPU}" \
     --max-parallel "${MAX_PARALLEL}" \
     --log-dir "${LOG_DIR}" \
+    --out-dir "${OUT_DIR}" \
     --skip-existing
-
-echo "=== Analyzing Logs & Generating Figure 12 Plots ==="
-python "${REPO_ROOT}/experiments/fig12_monotonic_descent/analyze_and_plot.py" \
-    --log-dir "${LOG_DIR}" \
-    --out-dir "${OUT_DIR}"
-
-echo "Done! Report and figures saved to: ${OUT_DIR}"

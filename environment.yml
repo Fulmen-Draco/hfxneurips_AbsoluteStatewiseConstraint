@@ -1,0 +1,10 @@
+name: ascpo_fig12
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.8.18
+  - pip=23.3.1
+  - openmpi=4.1.6
+  - pip:
+      - -r requirements.txt
