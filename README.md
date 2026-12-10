@@ -1,174 +1,243 @@
 # ASCPO — Figure 12 Monotonic-Descent Ablation Reproduction
 
-Reproduction codebase and documentation for **Figure 12 (Research Question Q3)** of:
+A self-contained reproduction codebase and documentation for **Figure 12 (Research Question Q3)** of:
 
 > **Absolute State-wise Constrained Policy Optimization: High-Probability State-wise Constraints Satisfaction**  
 > Weiye Zhao, Feihan Li, Yifan Sun, Rui Chen, Tairan He, Changliu Liu (Carnegie Mellon University)  
-> arXiv:2410.01212v1 — [https://arxiv.org/pdf/2410.01212v1](https://arxiv.org/pdf/2410.01212v1)  
-> Official repository: [intelligent-control-lab/Absolute-State-wise-Constrained-Policy-Optimization](https://github.com/intelligent-control-lab/Absolute-State-wise-Constrained-Policy-Optimization)
+> **Paper**: [arXiv:2410.01212v1](https://arxiv.org/pdf/2410.01212v1) · **Official Repo**: [intelligent-control-lab/Absolute-State-wise-Constrained-Policy-Optimization](https://github.com/intelligent-control-lab/Absolute-State-wise-Constrained-Policy-Optimization)
+
+> [!IMPORTANT]
+> **Claim Under Investigation:**  
+> *The monotonic-descent cost-value loss accelerates near-zero cost convergence and reduces cost rate within ASCPO on the four Figure 12 tasks.*
 
 ---
 
-## Claim Under Investigation
+## Contents
 
-> **Claim**: *The monotonic-descent cost-value loss accelerates near-zero cost convergence and reduces cost rate within ASCPO on the four Figure 12 tasks.*
+1. [Quick Start: Clone & Install with `pip`](#1-quick-start-clone--install-with-pip)
+2. [About the Paper (Abstract, Overview & Significance)](#2-about-the-paper-abstract-overview--significance)
+3. [The Figure 12 Experiment (Monotonic-Descent Ablation)](#3-the-figure-12-experiment-monotonic-descent-ablation)
+4. [Exact Software Versions](#4-exact-software-versions)
+5. [Repository Structure & Key Improvements](#5-repository-structure--key-improvements)
 
 ---
 
-## 1. The Whole Paper: Abstract Excerpt, Explanation, and Significance
+## 1. Quick Start: Clone & Install with `pip`
 
-### Abstract Excerpt (arXiv:2410.01212v1)
+> [!NOTE]
+> No training or environment installation has been executed automatically in this repository. Follow the steps below on your local or cluster machine to reproduce the experiment from start to finish.
+
+### Step 1 — Clone the Repository Locally
+
+```bash
+git clone https://github.com/Fulmen-Draco/hfxneurips_AbsoluteStatewiseConstraint.git
+cd hfxneurips_AbsoluteStatewiseConstraint
+```
+
+### Step 2 — Create a Python 3.8.18 Virtual Environment & Install Dependencies with `pip`
+
+Make sure `python3.8` (specifically `3.8.18`) and a system MPI library (e.g. `openmpi` for `mpi4py`) are installed, then run:
+
+```bash
+# Create and activate a virtual environment
+python3.8 -m venv .venv
+source .venv/bin/activate
+
+# Upgrade pip and install build tools required by gym==0.21.0
+pip install pip==23.3.1 setuptools==65.5.0 wheel==0.38.4
+
+# Install all exact pinned dependencies
+pip install -r requirements.txt
+```
+
+### Step 3 — Clone & Install the GUARD Environments (`safe_rl_envs`)
+
+```bash
+mkdir -p third_party
+git clone --depth=1 \
+  https://github.com/intelligent-control-lab/Absolute-State-wise-Constrained-Policy-Optimization.git \
+  third_party/ascpo_upstream
+
+# Install with --no-deps so pip uses DeepMind mujoco==2.3.7 instead of legacy mujoco_py
+pip install --no-deps -e third_party/ascpo_upstream/safe_rl_envs
+```
+
+*(Optional shortcut: `bash scripts/setup_env.sh` automates Steps 2–3.)*
+
+### Step 4 — Run the Entire Experiment from Start to Finish (Single Script)
+
+A single entry-point script, [`run_fig12_experiment.py`](run_fig12_experiment.py), runs the full pipeline: environment version snapshot → training all 4 tasks × 2 variants × 5 seeds → claim-verification analysis & Figure 12 plots.
+
+```bash
+# Preview all scheduled runs without executing
+python run_fig12_experiment.py --dry-run
+
+# Run the complete Figure 12 ablation from start to finish
+python run_fig12_experiment.py
+```
+
+Useful optional flags:
+- `--max-parallel 4` — run up to 4 training jobs concurrently
+- `--skip-existing` — resume an interrupted sweep by skipping finished seeds
+- `--tasks ...` / `--seeds 0 1 2 3 4` — filter specific tasks or seeds
+- `--skip-training` — re-run only analysis & plotting on existing logs
+
+**Generated outputs** (saved under `results/fig12_monotonic_descent/`):
+- `environment_versions.json` — exact runtime snapshot of Python and package versions
+- `fig12_reproduction.png` / `.pdf` — 3×4 learning-curve grid (`EpRet`, `EpCost`, `CostRate`, mean ± 1 std)
+- `fig12_diagnostics.png` — 2×4 diagnostic grid (`EpMaxCost` and `MonotonicViolation`)
+- `claim_verification_summary.csv` & `claim_verification_report.md` — convergence epochs to near-zero cost, `CostRate` reduction %, and Welch's t-test p-values
+
+---
+
+## 2. About the Paper (Abstract, Overview & Significance)
+
+### Abstract Excerpt (`arXiv:2410.01212v1`)
 
 > *"Enforcing state-wise safety constraints is critical for the application of reinforcement learning (RL) in real-world problems, such as autonomous driving and robot manipulation. However, existing safe RL methods only enforce state-wise constraints in expectation or enforce hard state-wise constraints with strong assumptions. The former does not exclude the probability of safety violations, while the latter is impractical. Our insight is that although it is intractable to guarantee hard state-wise constraints in a model-free setting, we can enforce state-wise safety with high probability while excluding strong assumptions. To accomplish the goal, we propose Absolute State-wise Constrained Policy Optimization (ASCPO), a novel general-purpose policy search algorithm that guarantees high-probability state-wise constraint satisfaction for stochastic systems."*
 
-### Explanation of the Paper
+### Paper Explanation
 
-In safety-critical continuous control, constraining the *cumulative* expected cost (standard Constrained MDPs, e.g., CPO, TRPO-Lagrangian) is insufficient because a single severe violation at one timestep can be catastrophic even if the average cost is small. **State-wise Constrained MDPs (SCMDPs)** instead require the instantaneous cost at *every* timestep $t$ along an episode to stay below a safety threshold $w_i$.
+Standard Constrained MDPs (such as CPO or TRPO-Lagrangian) constrain *cumulative expected cost*, which can still permit severe single-step safety failures. **State-wise Constrained MDPs (SCMDPs)** instead require the instantaneous cost at *every* timestep $t$ to remain below a safety threshold $w$.
 
-To make state-wise constraints tractable for model-free policy optimization, prior work (**SCPO**) introduced the **Maximum Markov Decision Process (MMDP)**:
-1. The state is augmented with the running maximum cost encountered so far in the episode: $\hat{s}_t = (s_t, M_t)$, where $M_t = \max_{k \le t} C(s_k, a_k, s_{k+1})$.
-2. The MMDP cost signal is the non-negative increment $D_t = \max(C_t - M_{t-1}, 0)$ with no discounting ($\gamma_c = 1$). Summing $D_t$ over an episode equals the episode's maximum instantaneous cost $\max_t C_t$.
+To solve SCMDPs in a model-free setting, prior work (**SCPO**) introduced the **Maximum Markov Decision Process (MMDP)**:
 
-However, SCPO only bounds the **expected** maximum cost $\mathbb{E}[\max_t C_t] \le w_i$. Because of stochastic transitions, random initial states, and stochastic policies, the distribution of $\max_t C_t$ can still have heavy upper tails that violate safety frequently.
+1. **Augmented state**: Track the running maximum cost along the episode, $\hat{s}_t = (s_t, M_t)$, where:
 
-**ASCPO** resolves this by bounding an upper tail quantity of the maximum state-wise cost—combining the mean and variance of the maximum cost via a distribution-free concentration inequality (requiring finite variance, without assuming Gaussianity or unimodality):
-- The variance of the maximum-cost return across initial states and trajectories is decomposed into two tractable components: **Mean-of-Variance** ($\text{MV}$) and **Variance-of-Mean** ($\text{VM}$).
-- ASCPO derives an upper-bound surrogate for the policy update (`surr_cost + k * (mean_var_surr + var_mean_surr)`) parameterized by confidence weight $k$ and envelope hyperparameters $\omega_1 = \|\mu^\top\|_\infty$ and $\omega_2 = K_{\max}$, and solves a trust-region (CPO-style) quadratic program with conjugate gradients and backtracking line search.
+$$
+M_t = \max_{0 \le j \le t} C(s_j, a_j, s_{j+1})
+$$
 
-### Significance of the Paper
+2. **Non-negative cost increments**: Define the per-step MMDP cost as:
 
-- **Bridges theory and practicality in Safe RL**: Eliminates both the unrealistic requirement of known dynamics / safety certificates (needed for hard model-based guarantees) and the safety blind spot of expectation-only model-free methods (which permit rare or high-variance catastrophic violations).
-- **Distribution-free high-probability guarantee**: Provides a formal high-probability state-wise safety certificate for stochastic MDPs under exact updates without assuming specific cost distributions.
-- **Scalability to high-dimensional continuous control**: Demonstrates that high-probability state-wise constraints can be learned end-to-end with neural policies across challenging MuJoCo robotic locomotion and navigation suites in the GUARD benchmark.
+$$
+D_t = \max(C_t - M_{t-1},\, 0)
+$$
 
----
+   with no discounting ($\gamma_c = 1$). Summing $D_t$ over an episode recovers the episode's maximum instantaneous cost, $\sum_t D_t = \max_t C_t$.
 
-## 2. Specific Experiment: Figure 12 — Monotonic-Descent Cost-Value Loss Ablation (Q3)
+**The gap in SCPO**: SCPO only bounds the *expected* maximum cost, $\mathbb{E}[\max_t C_t] \le w$. Due to stochastic dynamics, random initial states, and stochastic policies, heavy upper tails can still cause frequent safety violations.
 
-### What Figure 12 Tests
+**How ASCPO closes the gap**: ASCPO bounds an upper-tail quantity combining both the mean and variance of the maximum state-wise cost using a distribution-free concentration inequality (requiring finite variance, without assuming Gaussian or unimodal cost distributions):
 
-Paper Research Question **Q3** asks: *"How does the monotonic-descent trick of ASCPO in Eq. (34) impact its performance?"*  
-Figure 12 performs an ablation study comparing:
-1. **ASCPO without Monotonic-Descent** (`ascpo_no_md`, $\eta = 0$): Standard MSE regression for the MMDP max-cost critic $V_{c,\phi}(\hat{s}_t)$.
-2. **ASCPO with Monotonic-Descent** (`ascpo_md`, $\eta = 1.0$): Adds the Eq. (34) monotonic-descent regularization term to the cost-critic loss.
+- Total variance of the maximum-cost return decomposes into **Mean-of-Variance** ($\mathrm{MV}$) and **Variance-of-Mean** ($\mathrm{VM}$).
+- ASCPO optimizes a trust-region (CPO-style) quadratic program using the surrogate cost `surr_cost + k * (mean_var_surr + var_mean_surr)`, controlled by confidence weight $k$ and envelope parameters $\omega_1 = \lVert \mu^\top \rVert_\infty$ and $\omega_2 = K_{\max}$.
 
-Both variants are evaluated across **four representative GUARD test suites** (`FIG12_TASKS` in [`experiments/fig12_monotonic_descent/config.py`](experiments/fig12_monotonic_descent/config.py)), tracking **Average Episode Return (`EpRet`)**, **Average Episode Cost (`EpCost`)**, and **Cost Rate (`CostRate`)** over training.
+### Why the Paper Matters
 
-### Technical Explanation of the Monotonic-Descent Loss (Eq. 34)
-
-Under the MMDP formulation, every cost increment is non-negative ($D_t = \max(C_t - M_{t-1}, 0) \ge 0$) and undiscounted ($\gamma_c = 1$). Therefore, the true future max-cost return-to-go along any trajectory satisfies:
-$$V_c^\pi(\hat{s}_t) = \mathbb{E}\bigl[D_t + V_c^\pi(\hat{s}_{t+1}) \mid \hat{s}_t\bigr] \ge \mathbb{E}\bigl[V_c^\pi(\hat{s}_{t+1}) \mid \hat{s}_t\bigr].$$
-
-In other words, **the true max-cost value function is monotonically non-increasing along a trajectory in expectation**—as the episode progresses and the running maximum $M_t$ ratchets upward, the remaining future increase in the maximum cost can only shrink or stay flat.
-
-When $V_{c,\phi}$ is approximated by a neural network trained solely with MSE on noisy, sparse, and often zero-heavy max-cost returns, the critic frequently violates this monotonicity property, producing noisy cost-advantage estimates $A_D(s_t, a_t)$ and destabilizing both the mean and variance surrogates in ASCPO's trust-region constraint.
-
-The **monotonic-descent cost-value loss** (Eq. 34) adds a squared hinge penalty on positive step-to-step increases within each episode:
-$$\mathcal{L}_{V_c}(\phi) = \frac{1}{N} \sum_{t=0}^{N-1} \bigl(V_{c,\phi}(\hat{s}_t) - \hat{D}_t\bigr)^2 \;+\; \eta \, \frac{1}{N-1} \sum_{t=0}^{N-2} m_t \cdot \Bigl(\max\bigl(0,\; V_{c,\phi}(\hat{s}_{t+1}) - V_{c,\phi}(\hat{s}_t)\bigr)\Bigr)^2$$
-where $m_t \in \{0, 1\}$ masks out episode boundaries (so consecutive transitions from different episodes are not penalized) and $\eta = 1.0$ by default.
-
-### Significance of the Figure 12 Experiment
-
-- **Addresses the neural-approximation bottleneck**: ASCPO's theoretical safety certificate relies on accurate cost-value and cost-advantage estimates, which are especially hard to fit in MMDPs because cost increments are sparse (only non-zero when a new episode-high cost is reached).
-- **Direct practical impact on safety during training**: By embedding the MMDP's exact mathematical monotonicity structure directly into the critic loss, the policy receives cleaner constraint gradients earlier in training. Verifying this claim establishes whether the monotonic-descent term genuinely drives **faster convergence to near-zero episodic cost** and a **lower cumulative cost rate** (fewer total safety violations incurred during learning) without sacrificing task return.
+- **Bridges theory and practice**: Avoids both the impracticality of model-based hard safety filters (which require known dynamics or backup policies) and the blind spot of expectation-only safe RL (which allows rare catastrophic violations).
+- **Distribution-free guarantees**: Provides a formal high-probability state-wise safety certificate for exact updates without restricting the shape of the cost distribution.
+- **Scales to high-dimensional robotics**: Demonstrates end-to-end neural policy learning across continuous control locomotion and navigation tasks in the GUARD benchmark.
 
 ---
 
-## 3. Repository Structure
+## 3. The Figure 12 Experiment (Monotonic-Descent Ablation)
 
-```text
-.
-├── README.md                                        # Paper & experiment overview and usage guide
-├── run_fig12_experiment.py                          # Single end-to-end script (env check -> train -> analyze -> plot)
-├── requirements.txt                                 # Exact pinned Python package versions
-├── environment.yml                                  # Exact Conda spec (Python 3.8.18 + OpenMPI 4.1.6 + pip pins)
-├── docs/
-│   └── PAPER_AND_EXPERIMENT_NOTES.md                # Detailed technical & mathematical notes
-├── scripts/
-│   ├── setup_env.sh                                 # Environment + GUARD safe_rl_envs setup script
-│   └── run_fig12_ablation.sh                        # Shell wrapper invoking run_fig12_experiment.py
-├── safe_rl_lib/
-│   ├── ascpo/
-│   │   ├── ascpo.py                                 # Instrumented ASCPO with explicit MD flags & bugfixes
-│   │   └── ascpo_core.py                            # MLPActorCritic & Softplus MLPMaxCostCritic
-│   └── utils/                                       # Logging, MPI helpers, GUARD task configs, plotting
-└── experiments/
-    └── fig12_monotonic_descent/
-        ├── config.py                                # Four Figure 12 tasks, variants, seeds, hyperparameters
-        ├── run_experiment.py                        # Training stage helpers (command builder & subprocess runner)
-        └── analyze_and_plot.py                      # Claim verification metrics, Welch t-tests, & Figure 12 plots
-```
+### What Figure 12 Tests (Paper Question Q3)
 
-### Code Improvements Over Upstream `ascpo.py`
+Paper Research Question **Q3** asks: *"How does the monotonic-descent trick of ASCPO in Eq. (34) impact its performance?"*
 
-1. **Explicit ablation flags**: Added `--monotonic_descent` / `--no_monotonic_descent`, `--eta`, `--subsample`, and `--log_dir` (while maintaining compatibility with the upstream `'delta'`/`'sub'` naming convention).
-2. **Consistent episode-boundary masking**: Fixed an upstream buffer reset bug where `path_start_idx_buf` was reset to `[]` instead of `[0]` after epoch 0, and replaced in-place tensor masking (`delta[delta < 0] = 0.0`) with autograd-safe `torch.clamp(..., min=0.0) * same_ep_mask`.
-3. **Diagnostic logging**: Added `LossVC`, `MonotonicViolation` (mean positive step-to-step critic jump), and `EpViolationRate` (fraction of episodes with `EpMaxCost > 0`) to `progress.txt`.
-4. **Clean stdout**: Removed the per-step `print(t)` debug statement inside the rollout loop.
+Figure 12 compares two variants of ASCPO across **four representative GUARD tasks** (configured in [`experiments/fig12_monotonic_descent/config.py`](experiments/fig12_monotonic_descent/config.py)):
 
----
+| Variant | Flag | Cost-Critic Loss |
+| --- | --- | --- |
+| **ASCPO (w/o Monotonic-Descent)** | `--no_monotonic_descent` ($\eta = 0$) | Standard MSE regression on max-cost return targets |
+| **ASCPO (w/ Monotonic-Descent)** | `--monotonic_descent` ($\eta = 1.0$) | MSE + Eq. (34) monotonic-descent regularization penalty |
 
-## 4. Exact Software Environment
-
-All dependency versions are pinned in [`requirements.txt`](requirements.txt) and [`environment.yml`](environment.yml):
-
-| Component | Exact Version |
-| --- | --- |
-| Python | `3.8.18` |
-| pip | `23.3.1` |
-| OpenMPI | `4.1.6` |
-| `torch` | `2.0.1` |
-| `gym` | `0.21.0` |
-| `mujoco` | `2.3.7` |
-| `mpi4py` | `3.1.5` |
-| `numpy` | `1.24.4` |
-| `scipy` | `1.10.1` |
-| `pandas` | `2.0.3` |
-| `matplotlib` | `3.7.5` |
-| `seaborn` | `0.13.2` |
-| `joblib` | `1.3.2` |
-| `xmltodict` | `0.13.0` |
-| `mediapy` | `1.1.9` |
-| `setuptools` / `wheel` | `65.5.0` / `0.38.4` |
-
-> Note: Upstream `safe_rl_envs/setup.py` still lists legacy `mujoco_py==2.1.2.14` in `install_requires`, even though its runtime (`engine.py`, `world.py`) imports DeepMind `mujoco` and `mujoco.viewer`. Therefore `scripts/setup_env.sh` installs `safe_rl_envs` with `pip install --no-deps -e` against the pinned `mujoco==2.3.7` environment.
-
----
-
-## 5. Setup & Usage (Not Yet Executed)
-
-> **Note**: Per instructions, **no training or setup commands have been run**. All scripts below are ready to run on your compute environment.
-
-### Step 1: Verify Task Selection (Optional)
-
-The four representative Figure 12 test suites are configured in [`experiments/fig12_monotonic_descent/config.py`](experiments/fig12_monotonic_descent/config.py) (`FIG12_TASKS`). By default, they are set to:
+**Default Figure 12 Tasks** (`_noconti` denotes finite-horizon episodic mode):
 - `Goal_Point_8Hazards_noconti` (`Point-8-Hazards`)
 - `Goal_Point_8Ghosts_noconti` (`Point-8-Ghosts`)
 - `Goal_Ant_8Hazards_noconti` (`Ant-8-Hazards`)
 - `Goal_Walker_8Hazards_noconti` (`Walker-8-Hazards`)
 
-If you want to match a different subset of GUARD tasks from your local PDF copy (e.g., `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, `Goal_Drone_8Hazards_noconti`), edit `FIG12_TASKS` in `config.py` or pass `--tasks ...` to `run_fig12_experiment.py`.
+*(If you wish to substitute another GUARD task from the paper—such as `Goal_Swimmer_1Hazards_noconti`, `Goal_Humanoid_8Hazards_noconti`, or `Goal_Drone_8Hazards_noconti`—edit `FIG12_TASKS` in [`config.py`](experiments/fig12_monotonic_descent/config.py) or pass `--tasks` to `run_fig12_experiment.py`.)*
 
-### Step 2: Set Up the Environment
+### Mathematical Intuition Behind Eq. (34)
 
-```bash
-bash scripts/setup_env.sh
+Because every MMDP cost increment is non-negative ($D_t \ge 0$) and undiscounted ($\gamma_c = 1$), the true future max-cost value function satisfies:
+
+$$
+V_c^{\pi}(\hat{s}_t) = \mathbb{E}\left[ D_t + V_c^{\pi}(\hat{s}_{t+1}) \mid \hat{s}_t \right] \ge \mathbb{E}\left[ V_c^{\pi}(\hat{s}_{t+1}) \mid \hat{s}_t \right]
+$$
+
+In plain English: **as an episode progresses and the running maximum cost $M_t$ ratchets upward, the remaining future increase in max cost can only decrease or stay flat in expectation.**
+
+When a neural critic $V_{c,\phi}$ is trained with plain MSE on sparse, zero-heavy MMDP targets, it often violates this monotonicity, introducing spurious positive jumps $V_{c,\phi}(\hat{s}_{t+1}) > V_{c,\phi}(\hat{s}_t)$ that corrupt cost advantages and inflate ASCPO's variance surrogate.
+
+The **monotonic-descent cost-value loss (Eq. 34)** directly penalizes positive step-to-step increases within each episode:
+
+$$
+\mathcal{L}_{V_c}(\phi) = \frac{1}{N} \sum_{t=0}^{N-1} \left( V_{c,\phi}(\hat{s}_t) - \hat{D}_t \right)^2 + \eta \, \frac{1}{N-1} \sum_{t=0}^{N-2} m_t \left( \max\left(0,\, V_{c,\phi}(\hat{s}_{t+1}) - V_{c,\phi}(\hat{s}_t)\right) \right)^2
+$$
+
+where:
+- $\hat{D}_t$ is the empirical future max-cost return-to-go at step $t$,
+- $m_t \in \{0, 1\}$ masks out episode boundaries so transitions across different episodes are not penalized, and
+- $\eta = 1.0$ weights the monotonicity penalty.
+
+### Why This Experiment Is Significant
+
+- **Targets the main practical bottleneck**: ASCPO's theoretical safety certificate depends on accurate max-cost value and advantage estimates, which are difficult to fit when cost increments are sparse.
+- **Tests real training-time safety gains**: Confirming the claim shows that encoding the MMDP's monotonicity structure directly into the critic loss produces **faster convergence to near-zero episodic cost** and a **lower cumulative cost rate** (fewer total safety violations during learning) without sacrificing task return.
+
+For full derivations and evaluation criteria, see [`docs/PAPER_AND_EXPERIMENT_NOTES.md`](docs/PAPER_AND_EXPERIMENT_NOTES.md).
+
+---
+
+## 4. Exact Software Versions
+
+All package versions are strictly pinned in [`requirements.txt`](requirements.txt) (and mirrored in [`environment.yml`](environment.yml)):
+
+| Category | Package | Exact Version |
+| --- | --- | --- |
+| Runtime | Python | `3.8.18` |
+| Packaging | `pip` / `setuptools` / `wheel` | `23.3.1` / `65.5.0` / `0.38.4` |
+| System MPI | OpenMPI | `4.1.6` |
+| Core RL & Sim | `torch` | `2.0.1` |
+| Core RL & Sim | `gym` | `0.21.0` |
+| Core RL & Sim | `mujoco` | `2.3.7` |
+| Core RL & Sim | `mpi4py` | `3.1.5` |
+| Core RL & Sim | `xmltodict` | `0.13.0` |
+| Analysis & Plots | `numpy` | `1.24.4` |
+| Analysis & Plots | `scipy` | `1.10.1` |
+| Analysis & Plots | `pandas` | `2.0.3` |
+| Analysis & Plots | `matplotlib` | `3.7.5` |
+| Analysis & Plots | `seaborn` | `0.13.2` |
+| Utilities | `joblib` / `mediapy` | `1.3.2` / `1.1.9` |
+
+> [!NOTE]
+> Upstream `safe_rl_envs/setup.py` lists legacy `mujoco_py==2.1.2.14` in `install_requires`, even though `engine.py` and `world.py` import DeepMind `mujoco` and `mujoco.viewer`. Installing with `pip install --no-deps -e third_party/ascpo_upstream/safe_rl_envs` avoids building legacy `mujoco_py` and uses the pinned `mujoco==2.3.7`.
+
+---
+
+## 5. Repository Structure & Key Improvements
+
+```text
+.
+├── README.md                                  # Project overview, math intuition, and setup guide
+├── run_fig12_experiment.py                    # Single end-to-end script (env check -> train -> analyze -> plot)
+├── requirements.txt                           # Exact pinned pip dependencies
+├── environment.yml                            # Optional Conda mirror of requirements.txt
+├── docs/
+│   └── PAPER_AND_EXPERIMENT_NOTES.md          # Detailed mathematical & experimental notes
+├── scripts/
+│   ├── setup_env.sh                           # Automated environment + safe_rl_envs installer
+│   └── run_fig12_ablation.sh                  # Shell wrapper invoking run_fig12_experiment.py
+├── safe_rl_lib/
+│   ├── ascpo/
+│   │   ├── ascpo.py                           # Instrumented ASCPO with explicit MD flags & bugfixes
+│   │   └── ascpo_core.py                      # MLPActorCritic & Softplus MLPMaxCostCritic
+│   └── utils/                                 # Logging, MPI helpers, GUARD task configs, plotting
+└── experiments/
+    └── fig12_monotonic_descent/
+        ├── config.py                          # Figure 12 tasks, variants, seeds, hyperparameters
+        ├── run_experiment.py                  # Training command builder & subprocess runner
+        └── analyze_and_plot.py                # Claim-verification metrics, Welch t-tests & Figure 12 plots
 ```
 
-### Step 3: Run the Entire Experiment from Start to Finish (Single Script)
+### Key Improvements Over Upstream `ascpo.py`
 
-```bash
-# Preview all scheduled training & analysis steps without executing
-python run_fig12_experiment.py --dry-run
-
-# Run the complete pipeline: env snapshot -> 4 tasks x 2 variants x 5 seeds -> plots & report
-python run_fig12_experiment.py
-```
-
-Optional flags: `--max-parallel 4`, `--skip-existing`, `--skip-training`, `--skip-analysis`, `--seeds 0 1 2 3 4`, `--epochs 200`, `--steps 30000`, `--log-dir ...`, `--out-dir ...`.
-
-Outputs saved to `results/fig12_monotonic_descent/`:
-- `environment_versions.json`: exact snapshot of Python and package versions recorded at runtime.
-- `fig12_reproduction.png` / `.pdf`: 3×4 grid (`EpRet`, `EpCost`, `CostRate` across the 4 tasks, mean ± 1 std).
-- `fig12_diagnostics.png`: 2×4 grid (`EpMaxCost` and `MonotonicViolation` across the 4 tasks).
-- `claim_verification_summary.csv` & `claim_verification_report.md`: per-task convergence epochs to near-zero cost, final `CostRate` reduction, Welch's t-test p-values, and return comparison.
+1. **Explicit ablation flags**: Added `--monotonic_descent` / `--no_monotonic_descent`, `--eta`, `--subsample`, and `--log_dir` (while keeping backward compatibility with upstream `'delta'`/`'sub'` naming).
+2. **Accurate episode-boundary masking**: Fixed an upstream bug where `path_start_idx_buf` reset to `[]` instead of `[0]` after epoch 0, and replaced in-place masking with autograd-safe `torch.clamp(..., min=0.0) * same_ep_mask`.
+3. **Diagnostic logging**: Logs `LossVC`, `MonotonicViolation` (mean positive step-to-step critic jump), and `EpViolationRate` (fraction of episodes with `EpMaxCost > 0`) alongside all standard metrics.
+4. **Cleaner logs**: Removed the per-step `print(t)` debug statement inside the rollout loop.
